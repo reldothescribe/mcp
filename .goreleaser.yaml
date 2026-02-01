@@ -1,0 +1,184 @@
+# GoReleaser configuration
+# Reference: https://goreleaser.com/customization/
+
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+    - go mod verify
+    - go generate ./...
+
+builds:
+  - id: mcp
+    main: ./cmd/mcp
+    binary: mcp
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    goarm:
+      - "7"
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/ethpandaops/mcp/internal/version.Version={{.Version}}
+      - -X github.com/ethpandaops/mcp/internal/version.GitCommit={{.Commit}}
+      - -X github.com/ethpandaops/mcp/internal/version.BuildTime={{.Date}}
+    flags:
+      - -trimpath
+
+  - id: proxy
+    main: ./cmd/proxy
+    binary: proxy
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/ethpandaops/mcp/internal/version.Version={{.Version}}
+      - -X github.com/ethpandaops/mcp/internal/version.GitCommit={{.Commit}}
+      - -X github.com/ethpandaops/mcp/internal/version.BuildTime={{.Date}}
+    flags:
+      - -trimpath
+
+archives:
+  - id: mcp
+    builds:
+      - mcp
+      - proxy
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- .Version }}_
+      {{- .Os }}_
+      {{- .Arch }}
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - README.md
+      - LICENSE
+      - config.example.yaml
+      - proxy-config.example.yaml
+
+checksum:
+  name_template: 'checksums.txt'
+  algorithm: sha256
+
+snapshot:
+  version_template: '{{ incpatch .Version }}-next'
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - '^chore:'
+      - Merge pull request
+      - Merge branch
+  groups:
+    - title: Features
+      regexp: '^.*feat[(\w)]*:+.*$'
+      order: 0
+    - title: Bug Fixes
+      regexp: '^.*fix[(\w)]*:+.*$'
+      order: 1
+    - title: Improvements
+      regexp: '^.*improve[(\w)]*:+.*$'
+      order: 2
+    - title: Other Changes
+      order: 999
+
+# Docker images
+dockers:
+  - image_template: "ghcr.io/ethpandaops/mcp:{{ .Tag }}-amd64"
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/amd64"
+      - "--label=org.opencontainers.image.created={{.Date}}"
+      - "--label=org.opencontainers.image.title={{.ProjectName}}"
+      - "--label=org.opencontainers.image.revision={{.FullCommit}}"
+      - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--build-arg=VERSION={{.Version}}"
+      - "--build-arg=GIT_COMMIT={{.FullCommit}}"
+      - "--build-arg=BUILD_TIME={{.Date}}"
+    goarch: amd64
+    extra_files:
+      - Dockerfile
+  - image_template: "ghcr.io/ethpandaops/mcp:{{ .Tag }}-arm64"
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/arm64"
+      - "--label=org.opencontainers.image.created={{.Date}}"
+      - "--label=org.opencontainers.image.title={{.ProjectName}}"
+      - "--label=org.opencontainers.image.revision={{.FullCommit}}"
+      - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--build-arg=VERSION={{.Version}}"
+      - "--build-arg=GIT_COMMIT={{.FullCommit}}"
+      - "--build-arg=BUILD_TIME={{.Date}}"
+    goarch: arm64
+    extra_files:
+      - Dockerfile
+
+docker_manifests:
+  - name_template: "ghcr.io/ethpandaops/mcp:{{ .Tag }}"
+    image_templates:
+      - "ghcr.io/ethpandaops/mcp:{{ .Tag }}-amd64"
+      - "ghcr.io/ethpandaops/mcp:{{ .Tag }}-arm64"
+  - name_template: "ghcr.io/ethpandaops/mcp:latest"
+    image_templates:
+      - "ghcr.io/ethpandaops/mcp:{{ .Tag }}-amd64"
+      - "ghcr.io/ethpandaops/mcp:{{ .Tag }}-arm64"
+
+# GitHub Releases
+release:
+  github:
+    owner: ethpandaops
+    name: mcp
+  draft: false
+  prerelease: auto
+  name_template: "{{.ProjectName}}-v{{.Version}}"
+  header: |
+    ## ethpandaops/mcp {{.Version}}
+    
+    See the [CHANGELOG](https://github.com/ethpandaops/mcp/blob/main/CHANGELOG.md) for full details.
+  footer: |
+    ## Docker Images
+    
+    - `ghcr.io/ethpandaops/mcp:{{.Tag}}`
+    - `ghcr.io/ethpandaops/mcp:latest`
+    
+    ## Quick Start
+    
+    ```bash
+    # Download and install
+    docker pull ghcr.io/ethpandaops/mcp:{{.Tag}}
+    
+    # Or use the binary
+    ./mcp serve --config config.yaml
+    ```
+
+# SBOM generation
+sboms:
+  - artifacts: archive
+    documents:
+      - "{{ .Binary }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}.sbom.json"

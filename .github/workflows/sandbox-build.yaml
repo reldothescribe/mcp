@@ -1,0 +1,61 @@
+name: Sandbox Build Check
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'sandbox/**'
+      - 'plugins/**/python/**'
+      - '.github/workflows/sandbox-build.yaml'
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - 'sandbox/**'
+      - 'plugins/**/python/**'
+      - '.github/workflows/sandbox-build.yaml'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: mcp-sandbox
+
+jobs:
+  build-sandbox:
+    name: Build Sandbox Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./sandbox/Dockerfile
+          push: false
+          load: true
+          tags: mcp-sandbox:pr-test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+      - name: Test sandbox image
+        run: |
+          # Test that Python is available and ethpandaops is installed
+          docker run --rm mcp-sandbox:pr-test python -c "import ethpandaops; print('ethpandaops imported successfully')"
+          docker run --rm mcp-sandbox:pr-test python -c "import pandas; print('pandas imported successfully')"
+          docker run --rm mcp-sandbox:pr-test python -c "import numpy; print('numpy imported successfully')"
+          echo "Sandbox image built and tested successfully"
+
+      - name: Show image size
+        run: |
+          docker images mcp-sandbox:pr-test --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}"
