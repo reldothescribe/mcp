@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ethpandaops/mcp/pkg/config"
+	"github.com/ethpandaops/mcp/pkg/observability"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 )
@@ -94,6 +95,11 @@ func (m *SessionManager) Start(ctx context.Context) error {
 	m.wg.Add(1)
 
 	go m.cleanupLoop(ctx)
+
+	// Start metrics reporter to periodically update active sessions gauge.
+	m.wg.Add(1)
+
+	go m.metricsLoop(ctx)
 
 	return nil
 }
@@ -356,6 +362,36 @@ func (m *SessionManager) cleanupLoop(ctx context.Context) {
 			m.cleanupExpired(ctx)
 		}
 	}
+}
+
+// metricsLoop runs periodically to update the active sessions gauge.
+func (m *SessionManager) metricsLoop(ctx context.Context) {
+	defer m.wg.Done()
+
+	// Update immediately on start.
+	m.updateActiveSessionsGauge(ctx)
+
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.done:
+			// Set gauge to 0 when stopping.
+			observability.ActiveSandboxSessions.Set(0)
+			return
+		case <-ticker.C:
+			m.updateActiveSessionsGauge(ctx)
+		}
+	}
+}
+
+// updateActiveSessionsGauge updates the prometheus gauge with current session count.
+func (m *SessionManager) updateActiveSessionsGauge(ctx context.Context) {
+	count := m.ActiveSessionCount(ctx)
+	observability.ActiveSandboxSessions.Set(float64(count))
 }
 
 // cleanupExpired destroys sessions that have exceeded TTL or max duration.

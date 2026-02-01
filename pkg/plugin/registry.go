@@ -6,9 +6,9 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/sirupsen/logrus"
-
+	"github.com/ethpandaops/mcp/pkg/observability"
 	"github.com/ethpandaops/mcp/pkg/types"
+	"github.com/sirupsen/logrus"
 )
 
 // Registry tracks all compiled-in plugins and which ones are
@@ -49,20 +49,29 @@ func (r *Registry) InitPlugin(name string, rawConfig []byte) error {
 
 	p, ok := r.all[name]
 	if !ok {
+		// Set health status to unhealthy (0) for unknown plugins.
+		observability.PluginHealthStatus.WithLabelValues(name).Set(0)
 		return fmt.Errorf("unknown plugin %q", name)
 	}
 
 	if err := p.Init(rawConfig); err != nil {
+		// Set health status to unhealthy (0) on init error.
+		observability.PluginHealthStatus.WithLabelValues(name).Set(0)
 		return fmt.Errorf("initializing plugin %q: %w", name, err)
 	}
 
 	p.ApplyDefaults()
 
 	if err := p.Validate(); err != nil {
+		// Set health status to unhealthy (0) on validation error.
+		observability.PluginHealthStatus.WithLabelValues(name).Set(0)
 		return fmt.Errorf("validating plugin %q: %w", name, err)
 	}
 
 	r.initialized = append(r.initialized, p)
+
+	// Set health status to healthy (1) for successfully initialized plugins.
+	observability.PluginHealthStatus.WithLabelValues(name).Set(1)
 
 	r.log.WithField("plugin", name).Info("Plugin initialized")
 

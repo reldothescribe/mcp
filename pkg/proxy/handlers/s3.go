@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/ethpandaops/mcp/pkg/observability"
 	"github.com/sirupsen/logrus"
 )
 
@@ -64,7 +65,23 @@ func NewS3Handler(log logrus.FieldLogger, cfg *S3Config) *S3Handler {
 // ServeHTTP handles S3 requests. Path format: /s3/{bucket}/{key...}
 // Supports: PUT (upload), GET (download), HEAD (metadata), DELETE
 func (h *S3Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+
+	// Determine operation type for metrics.
+	operation := "unknown"
+	switch r.Method {
+	case http.MethodPut:
+		operation = "upload"
+	case http.MethodGet:
+		operation = "download"
+	case http.MethodHead:
+		operation = "metadata"
+	case http.MethodDelete:
+		operation = "delete"
+	}
+
 	if h.cfg == nil {
+		observability.StorageOperationsTotal.WithLabelValues(operation, "error").Inc()
 		http.Error(w, "S3 storage not configured", http.StatusServiceUnavailable)
 
 		return
@@ -76,6 +93,7 @@ func (h *S3Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pathParts := strings.SplitN(path, "/", 2)
 
 	if len(pathParts) == 0 || pathParts[0] == "" {
+		observability.StorageOperationsTotal.WithLabelValues(operation, "error").Inc()
 		http.Error(w, "missing bucket name in path", http.StatusBadRequest)
 
 		return
@@ -167,10 +185,21 @@ func (h *S3Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Execute the request.
 	resp, err := h.httpClient.Do(proxyReq)
 	if err != nil {
+		observability.StorageOperationsTotal.WithLabelValues(operation, "error").Inc()
 		http.Error(w, fmt.Sprintf("failed to execute request: %v", err), http.StatusBadGateway)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	// Record metrics.
+	duration := time.Since(start).Seconds()
+	observability.StorageOperationDuration.WithLabelValues(operation).Observe(duration)
+
+	status := "success"
+	if resp.StatusCode >= 400 {
+		status = "error"
+	}
+	observability.StorageOperationsTotal.WithLabelValues(operation, status).Inc()
 
 	// Copy response headers.
 	for k, vv := range resp.Header {

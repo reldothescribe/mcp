@@ -20,6 +20,7 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/ethpandaops/mcp/pkg/config"
+	"github.com/ethpandaops/mcp/pkg/observability"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 )
@@ -190,18 +191,36 @@ func (b *DockerBackend) Execute(ctx context.Context, req ExecuteRequest) (*Execu
 		return nil, fmt.Errorf("docker client not initialized, call Start() first")
 	}
 
+	start := time.Now()
+	backend := b.Name()
+
+	// Execute the code based on session configuration.
+	var result *ExecutionResult
+	var err error
+
 	// If a session ID is provided, execute in the existing session.
 	if req.SessionID != "" {
-		return b.executeInSession(ctx, req)
+		result, err = b.executeInSession(ctx, req)
+	} else if b.sessionManager.Enabled() {
+		// If sessions are enabled, create a new session.
+		result, err = b.executeWithNewSession(ctx, req)
+	} else {
+		// Ephemeral execution (original behavior).
+		result, err = b.executeEphemeral(ctx, req)
 	}
 
-	// If sessions are enabled, create a new session.
-	if b.sessionManager.Enabled() {
-		return b.executeWithNewSession(ctx, req)
+	// Record metrics.
+	duration := time.Since(start).Seconds()
+	observability.SandboxDuration.WithLabelValues(backend).Observe(duration)
+
+	if err != nil {
+		observability.SandboxExecutions.WithLabelValues(backend, "error").Inc()
+		return nil, err
 	}
 
-	// Ephemeral execution (original behavior).
-	return b.executeEphemeral(ctx, req)
+	observability.SandboxExecutions.WithLabelValues(backend, "success").Inc()
+
+	return result, nil
 }
 
 // executeEphemeral runs code in a new container that is destroyed after execution.
@@ -1100,13 +1119,19 @@ func (b *DockerBackend) CreateSession(ctx context.Context, ownerID string, env m
 	// Create the session container.
 	_, err := b.createSessionContainer(ctx, sessionID, env, ownerID)
 	if err != nil {
-		return "", fmt.Errorf("creating session container: %w", err)
+		// Record failed session creation metric.
+		observability.SandboxSessionsTotal.WithLabelValues(b.Name()).Inc()
+
+		return "", err
 	}
 
-	// Record initial access time for TTL tracking.
+	// Record successful session creation metric.
+	observability.SandboxSessionsTotal.WithLabelValues(b.Name()).Inc()
+
+	// Record access time for TTL tracking.
 	b.sessionManager.RecordAccess(sessionID)
 
-	log.Info("Created new session")
+	log.Info("Session created successfully")
 
 	return sessionID, nil
 }
