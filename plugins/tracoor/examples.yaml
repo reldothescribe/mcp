@@ -1,0 +1,177 @@
+tracoor_debugging_data:
+  name: Debugging Data Queries
+  description: Query Tracoor for Ethereum debugging data including beacon states, blocks, traces, and bad blocks
+  examples:
+    - name: List beacon bad blocks
+      description: Query for beacon bad blocks on a network
+      query: |
+        from ethpandaops import tracoor
+
+        # List available networks with Tracoor
+        networks = tracoor.list_networks()
+        print(f"Available networks: {[n['name'] for n in networks]}")
+
+        # Get beacon bad blocks for a network
+        network = "holesky"
+        bad_blocks = tracoor.list_beacon_bad_blocks(network, limit=10)
+        print(f"Found {len(bad_blocks)} beacon bad blocks on {network}")
+        for block in bad_blocks[:5]:
+            print(f"  Slot {block['slot']}: {block['block_root'][:16]}...")
+            print(f"    Node: {block.get('node', 'N/A')}")
+            print(f"    View: {tracoor.link_beacon_bad_block(network, block['id'])}")
+
+    - name: Get execution block traces
+      description: Query for execution block traces
+      query: |
+        from ethpandaops import tracoor
+
+        # Get recent execution block traces
+        network = "mainnet"
+        traces = tracoor.list_execution_block_traces(network, limit=10)
+        print(f"Found {len(traces)} execution block traces on {network}")
+        for trace in traces[:5]:
+            print(f"  Block {trace['block_number']}: {trace['block_hash'][:16]}...")
+            print(f"    Implementation: {trace.get('execution_implementation', 'N/A')}")
+            print(f"    View: {tracoor.link_execution_block_trace(network, trace['id'])}")
+
+    - name: Count bad blocks and blobs
+      description: Count various debugging data types
+      query: |
+        from ethpandaops import tracoor
+
+        network = "holesky"
+
+        # Count different types of debugging data
+        beacon_bad_blocks = tracoor.count_beacon_bad_blocks(network)
+        beacon_bad_blobs = tracoor.count_beacon_bad_blobs(network)
+        exec_bad_blocks = tracoor.count_execution_bad_blocks(network)
+
+        print(f"Debugging data counts for {network}:")
+        print(f"  Beacon bad blocks: {beacon_bad_blocks}")
+        print(f"  Beacon bad blobs: {beacon_bad_blobs}")
+        print(f"  Execution bad blocks: {exec_bad_blocks}")
+
+    - name: Query beacon states by slot
+      description: Find beacon states by specific slot
+      query: |
+        from ethpandaops import tracoor
+
+        # Get beacon states for a specific slot range
+        network = "holesky"
+        slot = 1000000
+
+        states = tracoor.list_beacon_states(network, slot=slot, limit=5)
+        print(f"Found {len(states)} beacon states at slot {slot}")
+        for state in states:
+            print(f"  State root: {state['state_root'][:20]}...")
+            print(f"  Epoch: {state['epoch']}")
+            print(f"  Fetched at: {state.get('fetched_at', 'N/A')}")
+            print(f"  View: {tracoor.link_beacon_state(network, state['id'])}")
+
+    - name: List execution bad blocks
+      description: Query for execution bad blocks with details
+      query: |
+        from ethpandaops import tracoor
+
+        network = "holesky"
+        bad_blocks = tracoor.list_execution_bad_blocks(network, limit=10)
+
+        print(f"Execution bad blocks on {network}:")
+        for block in bad_blocks[:5]:
+            print(f"  Block {block['block_number']}: {block['block_hash'][:16]}...")
+            print(f"    Node: {block.get('node', 'N/A')}")
+            print(f"    Extra data: {block.get('block_extra_data', 'N/A')}")
+            print(f"    View: {tracoor.link_execution_bad_block(network, block['id'])}")
+
+tracoor_combined_analysis:
+  name: Combined Analysis
+  description: Combine Tracoor debugging data with other sources for comprehensive analysis
+  examples:
+    - name: Analyze bad blocks with network context
+      description: Correlate bad blocks with network status from Dora
+      query: |
+        from ethpandaops import tracoor, dora
+
+        network = "holesky"
+
+        # Get network status from Dora
+        overview = dora.get_network_overview(network)
+        current_slot = overview['current_slot']
+
+        # Get recent beacon bad blocks
+        bad_blocks = tracoor.list_beacon_bad_blocks(
+            network,
+            limit=20
+        )
+
+        print(f"=== {network.upper()} Bad Block Analysis ===")
+        print(f"Current slot: {current_slot}")
+        print(f"Recent beacon bad blocks: {len(bad_blocks)}")
+
+        for block in bad_blocks[:5]:
+            slots_behind = current_slot - block['slot']
+            print(f"\n  Slot {block['slot']} ({slots_behind} slots behind):")
+            print(f"    Block root: {block['block_root'][:20]}...")
+            print(f"    Node: {block.get('node', 'N/A')}")
+            print(f"    Implementation: {block.get('beacon_implementation', 'N/A')}")
+            print(f"    View: {tracoor.link_beacon_bad_block(network, block['id'])}")
+
+    - name: Debugging dashboard
+      description: Create a comprehensive debugging data dashboard
+      query: |
+        from ethpandaops import tracoor
+
+        def get_debug_summary(network):
+            """Get a summary of debugging data for a network."""
+            return {
+                'beacon_states': tracoor.count_beacon_states(network),
+                'beacon_blocks': tracoor.count_beacon_blocks(network),
+                'beacon_bad_blocks': tracoor.count_beacon_bad_blocks(network),
+                'beacon_bad_blobs': tracoor.count_beacon_bad_blobs(network),
+                'execution_traces': tracoor.count_execution_block_traces(network),
+                'execution_bad_blocks': tracoor.count_execution_bad_blocks(network),
+            }
+
+        # Get summary for multiple networks
+        networks = ["mainnet", "holesky", "sepolia"]
+        for network in networks:
+            try:
+                summary = get_debug_summary(network)
+                print(f"\n=== {network.upper()} Debugging Data Summary ===")
+                print(f"  Beacon states: {summary['beacon_states']}")
+                print(f"  Beacon blocks: {summary['beacon_blocks']}")
+                print(f"  Beacon bad blocks: {summary['beacon_bad_blocks']}")
+                print(f"  Beacon bad blobs: {summary['beacon_bad_blobs']}")
+                print(f"  Execution traces: {summary['execution_traces']}")
+                print(f"  Execution bad blocks: {summary['execution_bad_blocks']}")
+            except Exception as e:
+                print(f"\n{network}: Error fetching data - {e}")
+
+tracoor_deep_links:
+  name: Deep Links
+  description: Generate Tracoor explorer links for various debugging entities
+  examples:
+    - name: Generate various explorer links
+      description: Create deep links to Tracoor for debugging data
+      query: |
+        from ethpandaops import tracoor
+
+        network = "holesky"
+
+        # Get some sample data first
+        bad_blocks = tracoor.list_beacon_bad_blocks(network, limit=1)
+        bad_blobs = tracoor.list_beacon_bad_blobs(network, limit=1)
+        exec_traces = tracoor.list_execution_block_traces(network, limit=1)
+        exec_bad = tracoor.list_execution_bad_blocks(network, limit=1)
+
+        # Generate deep links
+        print(f"Tracoor deep links for {network}:")
+
+        if bad_blocks:
+            print(f"  Beacon bad block: {tracoor.link_beacon_bad_block(network, bad_blocks[0]['id'])}")
+        if bad_blobs:
+            print(f"  Beacon bad blob: {tracoor.link_beacon_bad_blob(network, bad_blobs[0]['id'])}")
+        if exec_traces:
+            print(f"  Execution block trace: {tracoor.link_execution_block_trace(network, exec_traces[0]['id'])}")
+        if exec_bad:
+            print(f"  Execution bad block: {tracoor.link_execution_bad_block(network, exec_bad[0]['id'])}")
