@@ -1,0 +1,118 @@
+bootnodoor_discovery:
+  name: Bootnode Discovery
+  description: Discover Ethereum bootnodes using Bootnodoor service
+  examples:
+    - name: List available networks
+      description: List networks with Bootnodoor bootnode services
+      query: |
+        from ethpandaops import bootnodoor
+
+        # List available networks with Bootnodoor services
+        networks = bootnodoor.list_networks()
+        print(f"Available networks: {[n['name'] for n in networks]}")
+
+        for net in networks:
+            print(f"  - {net['name']}: {net['bootnodoor_url']}")
+
+    - name: Get bootnode ENR
+      description: Get the local bootnode ENR in base64 format
+      query: |
+        from ethpandaops import bootnodoor
+
+        network = "holesky"
+        
+        # Get the bootnode ENR
+        enr = bootnodoor.get_enr(network)
+        print(f"Bootnode ENR: {enr}")
+
+        # Also get enode URL (for EL)
+        enode = bootnodoor.get_enode(network)
+        print(f"Bootnode enode: {enode}")
+
+        # Generate deep links
+        print(f"Dashboard: {bootnodoor.link_bootnodoor(network)}")
+
+bootnodoor_node_queries:
+  name: Node Queries
+  description: Query execution layer and consensus layer nodes from Bootnodoor
+  examples:
+    - name: List execution layer nodes
+      description: Get execution layer bootnodes for a network
+      query: |
+        from ethpandaops import bootnodoor
+
+        network = "holesky"
+        
+        # List EL nodes
+        el_nodes = bootnodoor.list_el_nodes(network)
+        print(f"Found {len(el_nodes)} execution layer nodes")
+
+        for node in el_nodes[:5]:
+            print(f"  - {node.get('node_id', 'unknown')}: {node.get('ip', 'unknown')}")
+
+        # Get link to full EL nodes page
+        print(f"View all: {bootnodoor.link_el_nodes(network)}")
+
+    - name: List consensus layer nodes
+      description: Get consensus layer bootnodes for a network
+      query: |
+        from ethpandaops import bootnodoor
+
+        network = "holesky"
+        
+        # List CL nodes
+        cl_nodes = bootnodoor.list_cl_nodes(network)
+        print(f"Found {len(cl_nodes)} consensus layer nodes")
+
+        for node in cl_nodes[:5]:
+            print(f"  - {node.get('node_id', 'unknown')}: {node.get('ip', 'unknown')}")
+
+        # Get link to full CL nodes page
+        print(f"View all: {bootnodoor.link_cl_nodes(network)}")
+
+bootnodoor_deep_links:
+  name: Deep Links
+  description: Generate Bootnodoor explorer links for bootnode information
+  examples:
+    - name: Generate various explorer links
+      description: Create deep links to Bootnodoor pages
+      query: |
+        from ethpandaops import bootnodoor
+
+        network = "holesky"
+
+        # Dashboard link
+        print(f"Dashboard: {bootnodoor.link_bootnodoor(network)}")
+
+        # EL nodes page
+        print(f"EL Nodes: {bootnodoor.link_el_nodes(network)}")
+
+        # CL nodes page
+        print(f"CL Nodes: {bootnodoor.link_cl_nodes(network)}")
+
+bootnodoor_combined_workflows:
+  name: Combined Workflows
+  description: Combine Bootnodoor with other data sources for comprehensive analysis
+  examples:
+    - name: Network bootnode health check
+      description: Check bootnode status across multiple networks
+      query: |
+        from ethpandaops import bootnodoor
+
+        # Check bootnodes for multiple networks
+        networks = bootnodoor.list_networks()
+
+        for net in networks:
+            name = net['name']
+            try:
+                enr = bootnodoor.get_enr(name)
+                el_nodes = bootnodoor.list_el_nodes(name)
+                cl_nodes = bootnodoor.list_cl_nodes(name)
+                
+                print(f"{name}:")
+                print(f"  ENR available: {enr is not None}")
+                print(f"  EL nodes: {len(el_nodes)}")
+                print(f"  CL nodes: {len(cl_nodes)}")
+                print(f"  Dashboard: {bootnodoor.link_bootnodoor(name)}")
+            except Exception as e:
+                print(f"{name}: Error - {e}")

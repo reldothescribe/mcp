@@ -4,13 +4,15 @@ This library provides direct access to Ethereum network data:
 - ClickHouse: Raw and aggregated blockchain data
 - Prometheus: Infrastructure metrics
 - Loki: Log data
+- Dora: Beacon chain explorer
+- Bootnodoor: Bootnode discovery
 - Storage: S3-compatible file storage for outputs
 
 Use list_datasources() on each module to discover available datasources or
 check the datasources://list MCP resource.
 
 Example usage:
-    from ethpandaops import clickhouse, prometheus, loki, storage
+    from ethpandaops import clickhouse, prometheus, loki, dora, bootnodoor, storage
 
     # List available ClickHouse clusters
     clusters = clickhouse.list_datasources()
@@ -21,6 +23,9 @@ Example usage:
 
     # Query Prometheus using instance name
     result = prometheus.query("ethpandaops", "up")
+
+    # Get bootnode ENR
+    enr = bootnodoor.get_enr("holesky")
 
     # Upload output file
     url = storage.upload("/workspace/chart.png")
@@ -35,8 +40,8 @@ __version__ = "0.1.0"
 
 
 def __getattr__(name):
-    """Lazy import for plugin modules (clickhouse, prometheus, loki, dora)."""
-    if name in ("clickhouse", "prometheus", "loki", "dora"):
+    """Lazy import for plugin modules (clickhouse, prometheus, loki, dora, bootnodoor)."""
+    if name in ("clickhouse", "prometheus", "loki", "dora", "bootnodoor"):
         import importlib
 
         mod = importlib.import_module(f".{name}", __name__)
