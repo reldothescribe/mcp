@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
 
 	"github.com/ethpandaops/mcp/internal/version"
@@ -390,6 +391,9 @@ func (s *service) runStreamableHTTP(ctx context.Context) error {
 func (s *service) buildHTTPHandler(mcpHandler http.Handler) http.Handler {
 	r := chi.NewRouter()
 
+	// Apply metrics middleware first to capture all requests.
+	r.Use(observability.MetricsMiddleware)
+
 	// Apply auth middleware if enabled.
 	if s.auth != nil && s.auth.Enabled() {
 		r.Use(s.auth.Middleware())
@@ -409,6 +413,9 @@ func (s *service) buildHTTPHandler(mcpHandler http.Handler) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready"))
 	})
+
+	// Prometheus metrics endpoint.
+	r.Handle("/metrics", promhttp.Handler())
 
 	// Mount MCP handler.
 	r.Handle("/sse", mcpHandler)
@@ -423,6 +430,9 @@ func (s *service) buildHTTPHandler(mcpHandler http.Handler) http.Handler {
 func (s *service) buildStreamableHTTPHandler(mcpHandler http.Handler) http.Handler {
 	r := chi.NewRouter()
 
+	// Apply metrics middleware first to capture all requests.
+	r.Use(observability.MetricsMiddleware)
+
 	// Apply auth middleware if enabled.
 	if s.auth != nil && s.auth.Enabled() {
 		r.Use(s.auth.Middleware())
@@ -442,6 +452,9 @@ func (s *service) buildStreamableHTTPHandler(mcpHandler http.Handler) http.Handl
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready"))
 	})
+
+	// Prometheus metrics endpoint.
+	r.Handle("/metrics", promhttp.Handler())
 
 	// Mount Streamable HTTP MCP handler on /mcp (the standard endpoint).
 	r.Handle("/mcp", mcpHandler)

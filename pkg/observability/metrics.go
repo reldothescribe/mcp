@@ -56,6 +56,28 @@ var (
 	)
 )
 
+// Sandbox session metrics.
+var (
+	// ActiveSandboxSessions tracks the number of active Python sandbox sessions.
+	ActiveSandboxSessions = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: metricsNamespace,
+			Name:      "active_sandbox_sessions",
+			Help:      "Number of active Python sandbox sessions",
+		},
+	)
+
+	// SandboxSessionsTotal counts total sandbox sessions created by backend.
+	SandboxSessionsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: metricsNamespace,
+			Name:      "sandbox_sessions_total",
+			Help:      "Total sandbox sessions created",
+		},
+		[]string{"backend"},
+	)
+)
+
 // Connection metrics.
 var (
 	// ActiveConnections tracks the number of active MCP connections.
@@ -92,7 +114,31 @@ var (
 	)
 )
 
-// Request metrics.
+// HTTP request metrics.
+var (
+	// HTTPRequestsTotal counts total HTTP requests by endpoint and status code.
+	HTTPRequestsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: metricsNamespace,
+			Name:      "http_requests_total",
+			Help:      "Total HTTP requests by endpoint and status code",
+		},
+		[]string{"endpoint", "method", "status_code"},
+	)
+
+	// HTTPRequestDuration measures the duration of HTTP requests in seconds.
+	HTTPRequestDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: metricsNamespace,
+			Name:      "http_request_duration_seconds",
+			Help:      "Duration of HTTP requests in seconds",
+			Buckets:   prometheus.DefBuckets,
+		},
+		[]string{"endpoint", "method"},
+	)
+)
+
+// MCP request metrics (for MCP protocol methods).
 var (
 	// RequestsTotal counts total MCP requests by method and status.
 	RequestsTotal = prometheus.NewCounterVec(
@@ -113,6 +159,43 @@ var (
 			Buckets:   prometheus.ExponentialBuckets(0.001, 2, 15),
 		},
 		[]string{"method"},
+	)
+)
+
+// Plugin metrics.
+var (
+	// PluginHealthStatus tracks the health status of plugins (1 = healthy, 0 = unhealthy).
+	PluginHealthStatus = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: metricsNamespace,
+			Name:      "plugin_health_status",
+			Help:      "Health status of plugins (1 = healthy, 0 = unhealthy)",
+		},
+		[]string{"plugin"},
+	)
+)
+
+// Storage metrics.
+var (
+	// StorageOperationsTotal counts total storage operations by operation type and status.
+	StorageOperationsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: metricsNamespace,
+			Name:      "storage_operations_total",
+			Help:      "Total storage operations (upload/download)",
+		},
+		[]string{"operation", "status"},
+	)
+
+	// StorageOperationDuration measures the duration of storage operations in seconds.
+	StorageOperationDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: metricsNamespace,
+			Name:      "storage_operation_duration_seconds",
+			Help:      "Duration of storage operations in seconds",
+			Buckets:   prometheus.ExponentialBuckets(0.01, 2, 10),
+		},
+		[]string{"operation"},
 	)
 )
 
@@ -138,14 +221,24 @@ func init() {
 		// Sandbox metrics
 		SandboxExecutions,
 		SandboxDuration,
+		ActiveSandboxSessions,
+		SandboxSessionsTotal,
 		// Connection metrics
 		ActiveConnections,
 		// ClickHouse metrics
 		ClickHouseQueriesTotal,
 		ClickHouseQueryDuration,
-		// Request metrics
+		// HTTP request metrics
+		HTTPRequestsTotal,
+		HTTPRequestDuration,
+		// MCP Request metrics
 		RequestsTotal,
 		RequestDuration,
+		// Plugin metrics
+		PluginHealthStatus,
+		// Storage metrics
+		StorageOperationsTotal,
+		StorageOperationDuration,
 		// Error metrics
 		ErrorsTotal,
 	)
